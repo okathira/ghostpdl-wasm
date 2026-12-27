@@ -14,6 +14,15 @@ test("the package loads the pinned Ghostscript version", async () => {
   assert.equal(lines.join("\n").trim(), expected.trim());
 });
 
+test("wasmBinary loads without a sibling WASM file", async () => {
+  const bytes = await readFile(new URL(import.meta.resolve("@okathira/ghostpdl-wasm/gs.wasm")));
+  const gs = await loadGhostscript({
+    wasmBinary: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    locateFile: () => "intentionally-missing.wasm",
+  });
+  assert.equal(gs.callMain(["--version"]), 0);
+});
+
 async function convert(input, data, device, output) {
   const gs = await loadGhostscript();
   gs.FS.writeFile(input, data);

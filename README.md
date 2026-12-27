@@ -90,6 +90,16 @@ own typings when needed.
 
 ## Runtime notes
 
+The Emscripten 7.0.5 build targets Chrome 93+, Firefox 92+, Safari 15.4+
+and Node.js 18.3+. These are SDK targets. CI runs on Node.js 24.
+By default the loader looks for `gs.wasm` next to the JavaScript module.
+If your bundler serves the binary separately, you can supply its bytes:
+
+```js
+const wasmBinary = await fetch(wasmURL).then(response => response.arrayBuffer());
+const gs = await loadWASM({ wasmBinary });
+```
+
 The published artifacts are built with the following key options:
 
 - `EM_LD_FLAGS`: `-sFILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=FS,callMain -sMODULARIZE=1 -sEXPORT_ES6=1 -sINVOKE_RUN=0 -sALLOW_MEMORY_GROWTH=1 -sBINARYEN_EXTRA_PASSES=...`
