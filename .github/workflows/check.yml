@@ -24,6 +24,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build:docker
       - run: npm test
+      - run: npm run test:chrome
       - name: Check the optional Binaryen pass
         if: github.event_name == 'pull_request'
         run: npm run optimize:docker
