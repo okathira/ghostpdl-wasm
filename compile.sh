@@ -21,6 +21,15 @@ BINARYEN_EXTRA_PASSES="${BINARYEN_EXTRA_PASSES:---strip-debug,--strip-producers,
 CLOSURE_MODE="${CLOSURE_MODE:-${CLOSURE_MODE_DEFAULT:-1}}"
 EM_OPT_FLAGS="${EM_OPT_FLAGS:--Os -g0 -flto -ffunction-sections -fdata-sections}"
 EM_LD_FLAGS="${EM_LD_FLAGS:--sFILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=FS,callMain -sMODULARIZE=1 -sEXPORT_ES6=1 -sINVOKE_RUN=0 -sALLOW_MEMORY_GROWTH=1}"
+# This setting replaces the SDK defaults. Preserve the 7.0.5 list and
+# accept preloaded bytes and the legacy filesystem initialization switch.
+incoming_api="ENVIRONMENT,arguments,canvas,dynamicLibraries,elementPointerLock,instantiateWasm,locateFile"
+incoming_api+=",monitorRunDependencies,noExitRuntime,noInitialRun,onAbort,onExit,onRuntimeInitialized,postRun"
+incoming_api+=",preInit,preRun,print,printErr,setStatus,statusMessage,stderr,stdin,stdout,thisProgram,wasm,websocket"
+incoming_api+=",wasmBinary,noFSInit"
+if [[ "$EM_LD_FLAGS" != *INCOMING_MODULE_JS_API* ]]; then
+  EM_LD_FLAGS+=" -sINCOMING_MODULE_JS_API=$incoming_api"
+fi
 EM_LD_FLAGS+=" -sBINARYEN_EXTRA_PASSES=${BINARYEN_EXTRA_PASSES}"
 if [[ "$CLOSURE_MODE" != 0 ]]; then
   EM_LD_FLAGS+=" --closure $CLOSURE_MODE"

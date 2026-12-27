@@ -13,6 +13,9 @@
   "license": "AGPL-3.0-or-later",
   "author": "okathira",
   "type": "module",
+  "engines": {
+    "node": ">=18.3.0"
+  },
   "main": "dist/gs.js",
   "types": "types/index.d.ts",
   "exports": {
