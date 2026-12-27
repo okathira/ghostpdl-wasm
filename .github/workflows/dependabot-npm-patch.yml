@@ -1,0 +1,71 @@
+name: Auto-merge npm patches
+
+on:
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+
+permissions: {}
+
+# Read GitHub metadata only. Never check out PR code or consume PR artifacts.
+jobs:
+  verify:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/check.yml' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/') &&
+      github.event.workflow_run.pull_requests[0].base.ref == 'main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      eligible: ${{ steps.verify.outputs.eligible }}
+    steps:
+      - id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          pr="repos/$GITHUB_REPOSITORY/pulls/$NUMBER"
+          gh api "$pr" > pr.json
+          gh api "$pr/commits" > commits.json
+          gh api "$pr/files" > files.json
+
+          # Only accept a single signed Dependabot update. Unknown metadata
+          # formats or extra files leave the PR for manual review.
+          eligible=$(jq -n --slurpfile pr pr.json --slurpfile commits commits.json --slurpfile files files.json '
+            $pr[0] as $p | $commits[0][0] as $c | $files[0] as $f |
+            $p.state == "open" and ($p.draft == false) and $p.base.ref == "main" and
+            $p.user.login == "dependabot[bot]" and $p.head.repo.full_name == env.GITHUB_REPOSITORY and
+            $p.head.sha == env.SHA and $p.commits == 1 and
+            $c.sha == env.SHA and $c.author.login == "dependabot[bot]" and
+            $c.commit.verification.verified == true and
+            ($c.commit.message | split("\n---\nupdated-dependencies:\n") |
+              length == 2 and (.[1] | split("\n...\n")[0] | split("\n") |
+              (map(select(startswith("- dependency-name: "))) | length == 1) and
+              (map(select(startswith("  update-type: "))) == ["  update-type: version-update:semver-patch"]) and
+              all(.[]; test("dependency-group:") | not))) and
+            ($f | length) == $p.changed_files and ($f | length) > 0 and
+            all($f[]; .status == "modified" and
+              (.filename == "package.json" or .filename == "package-lock.json"))
+          ')
+          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
+
+  merge:
+    needs: verify
+    if: needs.verify.outputs.eligible == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Merge only the tested commit under the main branch rules
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/merge" -f sha="$SHA" -f merge_method=merge
