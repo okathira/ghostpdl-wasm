@@ -60,6 +60,7 @@
     "optimize:docker-cmd": "npm run optimize:docker",
     "optimize:docker-ps": "npm run optimize:docker",
     "test": "npm run test:types && node --test test/*.test.mjs",
+    "test:chrome": "node --test test/chrome.mjs",
     "test:types": "tsc --noEmit --strict --module nodenext test/types.mts",
     "deploy:dry": "npm publish --dry-run",
     "deploy": "npm publish --access public",
@@ -69,6 +70,7 @@
     "@types/emscripten": "^1.41.6"
   },
   "devDependencies": {
+    "playwright-core": "^1.66.1",
     "pngjs": "^7.0.0",
     "typescript": "^7.1.2"
   }

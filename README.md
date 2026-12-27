@@ -96,7 +96,8 @@ own typings when needed.
 ## Runtime notes
 
 The Emscripten 7.0.5 build targets Chrome 93+, Firefox 92+, Safari 15.4+
-and Node.js 18.3+. These are SDK targets. CI runs on Node.js 24.
+and Node.js 18.3+. These are SDK targets. CI runs on Node.js 24 and
+the stable Chrome installed on the GitHub runner.
 By default the loader looks for `gs.wasm` next to the JavaScript module.
 If your bundler serves the binary separately, you can supply its bytes:
 
@@ -133,6 +134,12 @@ requests and release tags. Releases reuse the tested artifacts.
 The tests check TypeScript consumers, both JS entry points and the runtime
 version. They convert PostScript to PDF, rewrite that PDF, render it to PNG
 and check the dimensions and sample pixels.
+
+With Google Chrome installed, run `npm run test:chrome` after building.
+CI runs this on pull requests and release tags. It rewrites a sample PDF
+and compares the first page pixel by pixel across the default loader
+and the `wasmBinary` option. Playwright Core uses the installed browser
+and serves the test files in memory.
 
 For a native Linux build with the matching Emscripten SDK, Autoconf,
 Automake and Make available, run `npm run build` instead of the Docker build.
