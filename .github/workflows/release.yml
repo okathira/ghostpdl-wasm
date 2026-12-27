@@ -49,12 +49,12 @@ jobs:
       - name: Setup Node.js for npm publish
         uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version: "^24.11.0"
           registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
 
-      - name: Publish to npm (with provenance)
+      - name: Publish to npm with GitHub OIDC
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           PRERELEASE: ${{ needs.validate.outputs.prerelease }}
         run: |
           if [ "$PRERELEASE" = "true" ]; then

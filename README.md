@@ -151,6 +151,21 @@ updates separately from publishing a version tag.
 
 ## Publishing a release
 
+### One-time setup for maintainers
+
+Before pushing a release tag, configure a [trusted publisher](https://docs.npmjs.com/trusted-publishers/)
+for `@okathira/ghostpdl-wasm` on npm. Select **GitHub Actions**, owner
+`okathira`, repository `ghostpdl-wasm` and workflow filename `release.yml`.
+Leave the environment blank and allow direct publishing with `npm publish`.
+No separate dist-tag management permission is needed.
+
+Only the publish job requests a GitHub OIDC token. It runs on a GitHub-hosted
+runner with Node.js 24 and npm 11.5.1 or newer. The workflow does not use
+`NPM_TOKEN`. Verify the first prerelease and its provenance on npm before
+retiring the old token. A dry run cannot verify the OIDC exchange.
+
+### Release tags
+
 Update the npm package version and lockfile together. Push a tag matching
 `v` plus the exact version in `package.json`. For example, `1.2.0` requires
 `v1.2.0` and publishes to `latest`. A version such as `1.2.0-rc.1` requires
