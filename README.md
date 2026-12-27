@@ -19,6 +19,11 @@ To verify a release, open the npm package page for that version and view its Pro
 npm install @okathira/ghostpdl-wasm
 ```
 
+To try the GhostPDL 10.08.1 prerelease, install
+`@okathira/ghostpdl-wasm@10.8.1-0`. The npm version omits the leading
+zero in the minor number. Check the [runtime targets](#runtime-notes)
+before upgrading from 1.x.
+
 ## Example Usage
 
 The Emscripten FS and callMain APIs are exported.
@@ -102,7 +107,7 @@ const gs = await loadWASM({ wasmBinary });
 
 The published artifacts are built with the following key options:
 
-- `EM_LD_FLAGS`: `-sFILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=FS,callMain -sMODULARIZE=1 -sEXPORT_ES6=1 -sINVOKE_RUN=0 -sALLOW_MEMORY_GROWTH=1 -sBINARYEN_EXTRA_PASSES=...`
+- `EM_LD_FLAGS`: `-sFILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=FS,callMain -sMODULARIZE=1 -sEXPORT_ES6=1 -sINVOKE_RUN=0 -sALLOW_MEMORY_GROWTH=1 -sINCOMING_MODULE_JS_API=... -sBINARYEN_EXTRA_PASSES=...`
 - `GS_CONFIGURE_FLAGS`: `--disable-contrib --disable-cups --disable-dbus --disable-fontconfig --disable-gtk --without-libpaper --without-libidn --without-pdftoraster --without-ijs --without-x --with-drivers=BMP,JPEG,PNG,PS,TIFF`
 
 In short, `Module.FS` and `Module.callMain` are preserved for the usage shown above, and Ghostscript drivers are limited to the listed file-output devices.
@@ -202,8 +207,7 @@ npm version twice.
 If npm may have accepted the package before the publish job failed,
 check the public registry before retrying. Replace the example version
 in `npm view @okathira/ghostpdl-wasm@1.2.0 dist.integrity gitHead --registry=https://registry.npmjs.org/`.
-If the
-version exists, verify its provenance against the tag commit and compare
+If the version exists, verify its provenance against the tag commit and compare
 the package contents with the tested artifacts. Only after they match,
 create the GitHub Release manually from that tag and upload the original
 `wasm-build` files. Mark prereleases accordingly. Stop on any mismatch.
