@@ -9,13 +9,37 @@ permissions:
   contents: read
 
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a commit from main
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "^24.11.0"
+      - name: Match the tag to the npm package version
+        id: tag
+        run: |
+          metadata=$(node scripts/release-tag.mjs)
+          case "$metadata" in
+            prerelease=true|prerelease=false) echo "$metadata" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Missing or invalid release metadata"; exit 1 ;;
+          esac
+
   check:
+    needs: validate
     uses: ./.github/workflows/check.yml
 
-  release:
-    needs: check
+  publish:
+    needs: [validate, check]
     permissions:
-      contents: write
+      contents: read
       id-token: write
     runs-on: ubuntu-latest
     steps:
@@ -24,19 +48,36 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Determine release type
-        id: release_meta
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if [[ "$VERSION" == *-* ]]; then
-            echo "prerelease=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Download artifacts from check
         uses: actions/download-artifact@v8
+        with:
+          name: wasm-build
+          path: dist
+
+      - name: Setup Node.js for npm publish
+        uses: actions/setup-node@v7
+        with:
+          node-version: "^24.11.0"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+
+      - name: Publish to npm with GitHub OIDC
+        env:
+          PRERELEASE: ${{ needs.validate.outputs.prerelease }}
+        run: |
+          case "$PRERELEASE" in
+            true) npm run deploy:next ;;
+            false) npm run deploy ;;
+            *) echo "::error::Unknown release channel"; exit 1 ;;
+          esac
+
+  release:
+    needs: [validate, publish]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
         with:
           name: wasm-build
           path: dist
@@ -46,24 +87,8 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
-          prerelease: ${{ steps.release_meta.outputs.prerelease == 'true' }}
+          prerelease: ${{ needs.validate.outputs.prerelease == 'true' }}
+          fail_on_unmatched_files: true
           files: |
             dist/gs.js
             dist/gs.wasm
-
-      - name: Setup Node.js for npm publish
-        uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-          registry-url: "https://registry.npmjs.org"
-
-      - name: Publish to npm (with provenance)
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          PRERELEASE: ${{ steps.release_meta.outputs.prerelease }}
-        run: |
-          if [ "$PRERELEASE" = "true" ]; then
-            npm run deploy:next
-          else
-            npm run deploy
-          fi

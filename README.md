@@ -90,6 +90,16 @@ own typings when needed.
 
 ## Runtime notes
 
+The Emscripten 7.0.5 build targets Chrome 93+, Firefox 92+, Safari 15.4+
+and Node.js 18.3+. These are SDK targets. CI runs on Node.js 24.
+By default the loader looks for `gs.wasm` next to the JavaScript module.
+If your bundler serves the binary separately, you can supply its bytes:
+
+```js
+const wasmBinary = await fetch(wasmURL).then(response => response.arrayBuffer());
+const gs = await loadWASM({ wasmBinary });
+```
+
 The published artifacts are built with the following key options:
 
 - `EM_LD_FLAGS`: `-sFILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=FS,callMain -sMODULARIZE=1 -sEXPORT_ES6=1 -sINVOKE_RUN=0 -sALLOW_MEMORY_GROWTH=1 -sBINARYEN_EXTRA_PASSES=...`
@@ -154,6 +164,49 @@ and merges only that exact commit under the branch protection rules.
 Other updates need manual review. Use `@dependabot rebase` to refresh a
 stale PR. Convert it to a draft or close it to hold the update.
 Merging to `main` does not create a tag or publish an npm release.
+
+## Publishing a release
+
+### One-time setup for maintainers
+
+Just before the first prerelease, configure a [trusted publisher](https://docs.npmjs.com/trusted-publishers/)
+for `@okathira/ghostpdl-wasm` on npm. Select **GitHub Actions**, owner
+`okathira`, repository `ghostpdl-wasm` and workflow filename `release.yml`.
+Leave the environment blank and allow direct publishing with `npm publish`.
+No separate dist-tag management permission is needed.
+
+The first publish must succeed within **two days of registration**.
+If the configuration expires, delete it on npm and register it again.
+
+Only the publish job requests a GitHub OIDC token. It runs on a GitHub-hosted
+runner with Node.js 24 and npm 11.5.1 or newer. The workflow does not use
+`NPM_TOKEN`. Verify the first prerelease and its provenance on npm before
+revoking the old token and removing its GitHub secret. Once all publishers
+use OIDC, require 2FA and disallow token publishing in the package settings.
+A dry run cannot verify the OIDC exchange.
+
+### Release tags
+
+Update the npm package version and lockfile together. Merge the change
+into `main`, then tag that commit. Push a tag matching
+`v` plus the exact version in `package.json`. For example, `1.2.0` requires
+`v1.2.0` and publishes to `latest`. A version such as `1.2.0-rc.1` requires
+`v1.2.0-rc.1` and publishes to `next` as a prerelease.
+
+The workflow checks the tag before building, publishes the tested package
+to npm, then creates the GitHub Release with the same artifacts. If only
+the GitHub Release fails, use **Re-run failed jobs** while the artifacts
+are still available. Re-running every job would try to publish the same
+npm version twice.
+
+If npm may have accepted the package before the publish job failed,
+check the public registry before retrying. Replace the example version
+in `npm view @okathira/ghostpdl-wasm@1.2.0 dist.integrity gitHead --registry=https://registry.npmjs.org/`.
+If the
+version exists, verify its provenance against the tag commit and compare
+the package contents with the tested artifacts. Only after they match,
+create the GitHub Release manually from that tag and upload the original
+`wasm-build` files. Mark prereleases accordingly. Stop on any mismatch.
 
 ## License
 
