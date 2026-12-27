@@ -11,7 +11,7 @@ Provenance provides a cryptographically verifiable link from the published packa
 - the source repository and the exact commit that produced it,
 - the GitHub Actions workflow/job that built and published it.
 
-To verify a release, open the npm package page for that version and view its Provenance. Confirm that it references this repository (okathira-dev/ghostpdl-wasm), the exact commit SHA that published the version, and the GitHub Actions workflow defined in .github/workflows/release.yml.
+To verify a release, open the npm package page for that version and view its Provenance. Confirm that it references this repository (okathira/ghostpdl-wasm), the exact commit SHA that published the version, and the GitHub Actions workflow defined in .github/workflows/release.yml.
 
 ## Installation
 
