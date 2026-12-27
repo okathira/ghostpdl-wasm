@@ -148,9 +148,11 @@ a PR created by the workflow token.
 
 Dependabot checks npm, GitHub Actions and Docker weekly. A single npm
 patch update in one verified Dependabot commit that only modifies
-`package.json` or `package-lock.json` is eligible for GitHub auto-merge.
-The required `check` must pass on the current base. Other updates need
-manual review. To hold an eligible PR, disable auto-merge on that PR.
+`package.json` or `package-lock.json` is eligible for automatic merging.
+After `check` succeeds, the workflow verifies the signed update metadata
+and merges only that exact commit under the branch protection rules.
+Other updates need manual review. Use `@dependabot rebase` to refresh a
+stale PR. Convert it to a draft or close it to hold the update.
 Merging to `main` does not create a tag or publish an npm release.
 
 ## License
