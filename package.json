@@ -41,12 +41,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/okathira-dev/ghostpdl-wasm"
+    "url": "git+https://github.com/okathira/ghostpdl-wasm.git"
   },
   "bugs": {
-    "url": "https://github.com/okathira-dev/ghostpdl-wasm/issues"
+    "url": "https://github.com/okathira/ghostpdl-wasm/issues"
   },
-  "homepage": "https://github.com/okathira-dev/ghostpdl-wasm",
+  "homepage": "https://github.com/okathira/ghostpdl-wasm",
   "scripts": {
     "build": "bash compile.sh",
     "build:docker": "docker build --output type=local,dest=dist .",
