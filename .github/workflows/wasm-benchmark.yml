@@ -11,9 +11,38 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
+  images:
+    name: Resolve Docker images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      autotools: ${{ steps.resolve.outputs.autotools }}
+      sdk: ${{ steps.resolve.outputs.sdk }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Pin the Dockerfile images for this run
+        id: resolve
+        run: |
+          for stage in autotools sdk; do
+            image="$(awk -v stage="$stage" '$1 == "FROM" && $4 == stage {print $2}' Dockerfile)"
+            docker pull "$image"
+            digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")"
+            [[ "$digest" =~ @sha256:[a-f0-9]{64}$ ]]
+            printf '%s=%s\n' "$stage" "$digest" >> "$GITHUB_OUTPUT"
+            printf -- '- %s: `%s`\n' "$stage" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          done
+
   build:
     name: Build and test -${{ matrix.level }}
+    needs: images
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -30,14 +59,16 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Build with the same images as PR #35
+      - name: Build with the images resolved for this run
         env:
           OPT_LEVEL: ${{ matrix.level }}
+          AUTOTOOLS_IMAGE: ${{ needs.images.outputs.autotools }}
+          SDK_IMAGE: ${{ needs.images.outputs.sdk }}
         run: |
           # Keep the experiment out of the default Docker build and release jobs.
           dockerfile="$RUNNER_TEMP/Benchmark.Dockerfile"
-          sed -e 's|buildpack-deps:bookworm AS|buildpack-deps:bookworm@sha256:7b33840603e93b1a5ce7bcca1ea536e8bfcc2c2916f176a361641678fb125e4a AS|' \
-            -e 's|emscripten/emsdk:7.0.5 AS|emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1 AS|' \
+          sed -e "s|^FROM [^ ]* AS autotools$|FROM $AUTOTOOLS_IMAGE AS autotools|" \
+            -e "s|^FROM [^ ]* AS sdk$|FROM $SDK_IMAGE AS sdk|" \
             -e '/^FROM sdk AS build$/a ARG EM_OPT_FLAGS' Dockerfile > "$dockerfile"
           build_args=()
           if [[ "$OPT_LEVEL" != Os ]]; then
@@ -45,15 +76,6 @@ jobs:
           fi
           docker build --no-cache --progress=plain --file "$dockerfile" \
             "${build_args[@]}" --target artifacts --output type=local,dest=dist .
-
-      - name: Verify the default build against PR #35
-        if: matrix.level == 'Os'
-        working-directory: dist
-        run: |
-          printf '%s\n' \
-            '07998a1a3ba320b0c9d731e0f4ff1064242cd912e12bc6c499a131a3660a3eec  gs.js' \
-            '6e381dec6860bbf9149e57b95df1b6e8219a9e61ed91dc12e2a79443ac6624  gs.wasm' \
-            | sha256sum --check
 
       - run: npm ci --ignore-scripts
       - run: npm test

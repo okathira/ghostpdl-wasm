@@ -1,6 +1,6 @@
 # WASM benchmark
 
-The [WASM optimization benchmark](../.github/workflows/wasm-benchmark.yml) builds each variant on a separate Ubuntu 24.04 runner using the same GhostPDL submodule, container image digests and linker settings. Each build runs the existing Node and Chrome checks. The default build also checks both file hashes against [PR #35](https://github.com/okathira/ghostpdl-wasm/pull/35). A separate job downloads the builds and compares them on one runner. The job summary and three-day JSON artifact hold the measurements.
+The [WASM optimization benchmark](../.github/workflows/wasm-benchmark.yml) resolves the Dockerfile's base images once per run and records their digests in the job summary. It builds each variant on a separate Ubuntu 24.04 runner using the same GhostPDL submodule, image digests and linker settings. Each build runs the existing Node and Chrome checks. A separate job downloads the builds and compares them on one runner. The job summary and three-day JSON artifact hold the measurements and both file hashes for each build.
 
 To compare existing builds, initialize the GhostPDL submodule, install dependencies with `npm ci --ignore-scripts`, and run the following under Node 24. Each input directory must have a distinct name and contain `gs.js` and `gs.wasm`. The first directory is the pixel reference. For a SIMD experiment, pass the scalar build first and the SIMD build second.
 
