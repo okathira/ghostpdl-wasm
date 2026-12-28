@@ -6,6 +6,28 @@ if [[ ! -f autogen.sh ]]; then
   echo "Initialize GhostPDL with git submodule update --init first." >&2
   exit 1
 fi
+
+# GhostPDL's mkromfs uses this timestamp for embedded filesystem entries.
+if [[ ! -v SOURCE_DATE_EPOCH ]]; then
+  revision_date=$(sed -n '/^[[:space:]]*GS_REVISIONDATE[[:space:]]*=/ {
+    s/^[^=]*=[[:space:]]*//
+    s/[[:space:]]*$//
+    p
+  }' base/version.mak)
+  if [[ ! "$revision_date" =~ ^[0-9]{8}$ ]] ||
+    ! SOURCE_DATE_EPOCH=$(date -u -d "${revision_date:0:4}-${revision_date:4:2}-${revision_date:6:2}T00:00:00Z" +%s); then
+    echo "Invalid GS_REVISIONDATE in base/version.mak (expected a valid YYYYMMDD date)." >&2
+    exit 1
+  fi
+fi
+# mkromfs treats zero as a request for the current time.
+if [[ ! "$SOURCE_DATE_EPOCH" =~ ^0*[1-9][0-9]*$ ]] ||
+  ! date -u -d "@$SOURCE_DATE_EPOCH" +%s >/dev/null; then
+  echo "Invalid SOURCE_DATE_EPOCH (expected positive Unix seconds)." >&2
+  exit 1
+fi
+export SOURCE_DATE_EPOCH
+
 emcc --version
 
 if [[ -f Makefile ]]; then
