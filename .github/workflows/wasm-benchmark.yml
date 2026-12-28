@@ -121,7 +121,7 @@ jobs:
         env:
           BUILD_OUTCOME: ${{ steps.build.outcome }}
         run: |
-          result="$(sed -n 's/.*checking for sse2 support\.\.\. \(yes\|no\)$/\1/p' "$RUNNER_TEMP/benchmark-build.log" | tail -n 1)"
+          result="$(sed -n '/checking sse2 support\.\.\. \(yes\|no\)$/ { s/.* //; p; q; }' "$RUNNER_TEMP/benchmark-build.log")"
           printf -- '- Build: `%s`\n- GhostPDL configure SSE2 support: `%s`\n' \
             "$BUILD_OUTCOME" "${result:-probe output unavailable}" >> "$GITHUB_STEP_SUMMARY"
 
