@@ -6,7 +6,14 @@ on:
       - .github/workflows/wasm-benchmark.yml
       - scripts/benchmark-wasm.mjs
       - scripts/benchmark-wasm-trial.mjs
+      - scripts/inspect-wasm-simd.sh
   workflow_dispatch:
+    inputs:
+      experiment:
+        description: Benchmark comparison
+        type: choice
+        options: [optimization, simd]
+        default: optimization
 
 permissions:
   contents: read
@@ -23,10 +30,32 @@ jobs:
     outputs:
       autotools: ${{ steps.resolve.outputs.autotools }}
       sdk: ${{ steps.resolve.outputs.sdk }}
+      experiment: ${{ steps.select.outputs.experiment }}
+      variants: ${{ steps.select.outputs.variants }}
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 2
           persist-credentials: false
+
+      - name: Select the comparison
+        id: select
+        env:
+          REQUESTED_EXPERIMENT: ${{ inputs.experiment }}
+        run: |
+          experiment="${REQUESTED_EXPERIMENT:-optimization}"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            changed="$(git diff --name-only HEAD^1 HEAD -- scripts/inspect-wasm-simd.sh)"
+            if [[ -n "$changed" ]]; then
+              experiment=simd
+            fi
+          fi
+          if [[ "$experiment" == simd ]]; then
+            variants='["Os","simd128","simd128-sse2"]'
+          else
+            variants='["Os","Oz","O3"]'
+          fi
+          printf 'experiment=%s\nvariants=%s\n' "$experiment" "$variants" >> "$GITHUB_OUTPUT"
 
       - name: Pin the Dockerfile images for this run
         id: resolve
@@ -41,14 +70,14 @@ jobs:
           done
 
   build:
-    name: Build and test -${{ matrix.level }}
+    name: Build and test ${{ matrix.variant }}
     needs: images
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        level: [Os, Oz, O3]
+        variant: ${{ fromJSON(needs.images.outputs.variants) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -60,8 +89,10 @@ jobs:
           node-version: "24"
 
       - name: Build with the images resolved for this run
+        id: build
+        continue-on-error: ${{ matrix.variant == 'simd128-sse2' }}
         env:
-          OPT_LEVEL: ${{ matrix.level }}
+          VARIANT: ${{ matrix.variant }}
           AUTOTOOLS_IMAGE: ${{ needs.images.outputs.autotools }}
           SDK_IMAGE: ${{ needs.images.outputs.sdk }}
         run: |
@@ -71,19 +102,41 @@ jobs:
             -e "s|^FROM [^ ]* AS sdk$|FROM $SDK_IMAGE AS sdk|" \
             -e '/^FROM sdk AS build$/a ARG EM_OPT_FLAGS' Dockerfile > "$dockerfile"
           build_args=()
-          if [[ "$OPT_LEVEL" != Os ]]; then
-            build_args+=(--build-arg "EM_OPT_FLAGS=-$OPT_LEVEL -g0 -flto -ffunction-sections -fdata-sections")
+          flags='-Os -g0 -flto -ffunction-sections -fdata-sections'
+          case "$VARIANT" in
+            Os) flags='' ;; # Use the portable build's unmodified default.
+            Oz|O3) flags="-${VARIANT}${flags#-Os}" ;;
+            simd128) flags+=' -msimd128' ;;
+            simd128-sse2) flags+=' -msimd128 -msse2' ;;
+          esac
+          if [[ -n "$flags" ]]; then
+            build_args+=(--build-arg "EM_OPT_FLAGS=$flags")
           fi
           docker build --no-cache --progress=plain --file "$dockerfile" \
-            "${build_args[@]}" --target artifacts --output type=local,dest=dist .
+            "${build_args[@]}" --target artifacts --output type=local,dest=dist . \
+            2>&1 | tee "$RUNNER_TEMP/benchmark-build.log"
+
+      - name: Record configure SSE2 detection
+        if: ${{ !cancelled() && needs.images.outputs.experiment == 'simd' }}
+        env:
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+        run: |
+          result="$(sed -n 's/.*checking for sse2 support\.\.\. \(yes\|no\)$/\1/p' "$RUNNER_TEMP/benchmark-build.log" | tail -n 1)"
+          printf -- '- Build: `%s`\n- GhostPDL configure SSE2 support: `%s`\n' \
+            "$BUILD_OUTCOME" "${result:-probe output unavailable}" >> "$GITHUB_STEP_SUMMARY"
 
       - run: npm ci --ignore-scripts
+        id: deps
+        if: steps.build.outcome == 'success'
       - run: npm test
+        if: steps.deps.outcome == 'success'
       - run: npm run test:chrome
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
 
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
-          name: wasm-benchmark-${{ matrix.level }}
+          name: wasm-benchmark-${{ matrix.variant }}
           if-no-files-found: error
           retention-days: 3
           path: |
@@ -92,7 +145,8 @@ jobs:
 
   benchmark:
     name: Compare pixels, sizes and timings
-    needs: build
+    needs: [images, build]
+    if: ${{ !cancelled() && needs.images.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -113,14 +167,32 @@ jobs:
           path: dist/variants
 
       - name: Measure all variants on this runner
+        env:
+          EXPERIMENT: ${{ needs.images.outputs.experiment }}
+          SDK_IMAGE: ${{ needs.images.outputs.sdk }}
         run: |
-          node scripts/benchmark-wasm.mjs "$RUNNER_TEMP/benchmark.json" \
-            dist/variants/wasm-benchmark-Os dist/variants/wasm-benchmark-Oz dist/variants/wasm-benchmark-O3 \
+          variants=(dist/variants/wasm-benchmark-Os)
+          if [[ "$EXPERIMENT" == simd ]]; then
+            variants+=(dist/variants/wasm-benchmark-simd128)
+            if [[ -d dist/variants/wasm-benchmark-simd128-sse2 ]]; then
+              variants+=(dist/variants/wasm-benchmark-simd128-sse2)
+            else
+              echo 'The optional SIMD + SSE2 build produced no artifact. See its build log.' >> "$GITHUB_STEP_SUMMARY"
+            fi
+            docker run --rm --volume "$PWD:/work:ro" --workdir /work "$SDK_IMAGE" \
+              bash scripts/inspect-wasm-simd.sh "${variants[@]}" \
+              | tee "$RUNNER_TEMP/wasm-simd.txt" >> "$GITHUB_STEP_SUMMARY"
+          else
+            variants+=(dist/variants/wasm-benchmark-Oz dist/variants/wasm-benchmark-O3)
+          fi
+          node scripts/benchmark-wasm.mjs "$RUNNER_TEMP/benchmark.json" "${variants[@]}" \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: wasm-optimization-measurements
-          path: ${{ runner.temp }}/benchmark.json
+          name: wasm-${{ needs.images.outputs.experiment }}-measurements
+          path: |
+            ${{ runner.temp }}/benchmark.json
+            ${{ runner.temp }}/wasm-simd.txt
           if-no-files-found: error
           retention-days: 3
