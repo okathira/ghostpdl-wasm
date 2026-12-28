@@ -46,7 +46,8 @@ the runtime targets in the README and `engines.node` in the package metadata.
 ## Dependency updates
 
 Git stores a commit for the GhostPDL submodule. `ghostpdl.version` records
-the corresponding release number. To stage both for a specific newer
+the corresponding release number. To stage both and bump the npm version
+in `package.json` and `package-lock.json` for a specific newer
 release, set `VERSION` to the release number as spelled by Artifex, including
 any leading zeros, and run this in Bash.
 
@@ -58,6 +59,13 @@ With no argument the script uses the authenticated GitHub CLI to find the
 latest [stable distribution](https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/latest)
 and fetches the matching `ghostpdl-X.Y.Z` source tag. It rejects release
 candidates and downgrades.
+
+The npm major and minor follow the upstream release line. On a new line,
+start with the upstream patch. On the same line, use the larger of the
+upstream patch and the previous npm patch plus one. This accounts for
+skipped upstream releases and package-only fixes. If the package is a
+prerelease, the new version starts at `-0` on `next`. A stable package stays
+on the stable channel. Promoting a prerelease is a separate decision.
 
 The **Update GhostPDL** workflow runs on Mondays or on manual dispatch from
 the default branch. It pushes a versioned branch and opens a PR. The

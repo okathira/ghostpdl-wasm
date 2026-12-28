@@ -18,13 +18,16 @@ if [[ "$current" == "$version" ]]; then
   echo "Already using GhostPDL $version."
   exit 0
 fi
-if [[ "$(printf '%s\n' "$current" "$version" | sort -V | tail -1)" != "$version" ]]; then
-  echo "Refusing to downgrade GhostPDL from $current to $version." >&2
+if ! git diff --quiet HEAD -- ghostpdl ghostpdl.version package.json package-lock.json; then
+  echo "Commit or stash pending GhostPDL or package changes before updating." >&2
   exit 1
 fi
 
 git submodule update --init --depth 1 ghostpdl
 git -C ghostpdl fetch --no-tags --depth 1 origin "refs/tags/ghostpdl-$version"
+package_version=$(node scripts/ghostpdl-version.mjs "$version")
+test -n "$package_version"
 git -C ghostpdl checkout --detach FETCH_HEAD
 printf '%s\n' "$version" > ghostpdl.version
-git add ghostpdl ghostpdl.version
+git add ghostpdl ghostpdl.version package.json package-lock.json
+echo "Prepared GhostPDL $version for npm $package_version."
