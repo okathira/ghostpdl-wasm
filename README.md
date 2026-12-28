@@ -2,6 +2,16 @@
 
 Run Ghostscript in a browser or Node.js with WebAssembly. The package includes the JavaScript loader, the WASM binary and TypeScript declarations.
 
+## Traceability
+
+**Supply chain traceability is a priority for this project.** We publish with [npm provenance](https://docs.npmjs.com/viewing-package-provenance/) to provide a cryptographically verifiable link between the package you install, the source commit and the workflow that built the JavaScript and WebAssembly files.
+
+To trace a release, select your version of [@okathira/ghostpdl-wasm on npm](https://www.npmjs.com/package/@okathira/ghostpdl-wasm) and open its provenance details.
+
+1. Open **Source Commit** and check that the commit in [okathira/ghostpdl-wasm](https://github.com/okathira/ghostpdl-wasm) matches the release tag.
+2. Open the `ghostpdl` submodule at that commit to see the exact GhostPDL source used for the build.
+3. Open **Build Summary** to inspect the GitHub Actions run. Check that **Build File** points to `.github/workflows/release.yml`.
+
 ## Installation
 
 ```sh
@@ -86,11 +96,9 @@ If you need reproducible installs, pin the exact package version you tested and 
 
 You usually don't need to request an update. Every Monday, [Update GhostPDL](https://github.com/okathira/ghostpdl-wasm/actions/workflows/update-ghostpdl.yml) checks for a new stable upstream release and opens a pull request when needed. A maintainer reviews and merges the update. For a verified GhostPDL update, CI creates the release tag, builds and tests the package, then stages it for a maintainer to approve on npm. There is no fixed publication schedule.
 
-Follow the [update PRs](https://github.com/okathira/ghostpdl-wasm/pulls?q=is%3Apr+in%3Atitle+%22Update+GhostPDL%22) for progress. After a PR merges, check the [release workflow](https://github.com/okathira/ghostpdl-wasm/actions/workflows/release.yml) or run `npm view @okathira/ghostpdl-wasm dist-tags` to see what's available. If a weekly check missed a stable release, or a specific fix is blocking your project, [open an issue](https://github.com/okathira/ghostpdl-wasm/issues) with the upstream version and the impact on your project.
+Follow the [update PRs](https://github.com/okathira/ghostpdl-wasm/pulls?q=is%3Apr+in%3Atitle+%22Update+GhostPDL%22) for progress. After a PR merges, check the [release workflow](https://github.com/okathira/ghostpdl-wasm/actions/workflows/release.yml) or run `npm view @okathira/ghostpdl-wasm dist-tags` to see what's available.
 
-## Traceability
-
-On [npm](https://www.npmjs.com/package/@okathira/ghostpdl-wasm), select the published version and open its **Provenance**. Check that it links to `okathira/ghostpdl-wasm`, the commit for the release tag and the `.github/workflows/release.yml` workflow.
+Please [open an issue](https://github.com/okathira/ghostpdl-wasm/issues/new) if the weekly checks stop running, an update seems to have stalled during review or release, or a missing fix is blocking your work.
 
 ## License
 
