@@ -127,7 +127,12 @@ jobs:
         env:
           BUILD_OUTCOME: ${{ steps.build.outcome }}
         run: |
-          result="$(sed -n '/checking sse2 support\.\.\. \(yes\|no\)$/ { s/.* //; p; q; }' "$RUNNER_TEMP/benchmark-build.log")"
+          # The recursive native-tools configure probes SSE2 before the Wasm target does.
+          result="$(awk '
+            /configure: Begin recursive call to configure script/ { auxiliary = 1 }
+            /configure: Recursive call to configure script succeeded/ { auxiliary = 0 }
+            !auxiliary && /checking sse2 support\.\.\. (yes|no)$/ { print $NF; exit }
+          ' "$RUNNER_TEMP/benchmark-build.log")"
           printf -- '- Build: `%s`\n- GhostPDL configure SSE2 support: `%s`\n' \
             "$BUILD_OUTCOME" "${result:-probe output unavailable}" >> "$GITHUB_STEP_SUMMARY"
 
@@ -168,6 +173,7 @@ jobs:
       - run: npm ci --ignore-scripts
 
       - uses: actions/download-artifact@v8
+        id: download
         with:
           pattern: wasm-benchmark-*
           path: dist/variants
@@ -175,7 +181,6 @@ jobs:
       - name: Measure all variants on this runner
         env:
           EXPERIMENT: ${{ needs.images.outputs.experiment }}
-          SDK_IMAGE: ${{ needs.images.outputs.sdk }}
         run: |
           variants=(dist/variants/wasm-benchmark-Os)
           if [[ "$EXPERIMENT" == simd ]]; then
@@ -185,16 +190,23 @@ jobs:
             else
               echo 'The optional SIMD + SSE2 build produced no artifact. See its build log.' >> "$GITHUB_STEP_SUMMARY"
             fi
-            docker run --rm --volume "$PWD:/work:ro" --workdir /work "$SDK_IMAGE" \
-              bash scripts/inspect-wasm-simd.sh "${variants[@]}" \
-              | tee "$RUNNER_TEMP/wasm-simd.txt" >> "$GITHUB_STEP_SUMMARY"
           else
             variants+=(dist/variants/wasm-benchmark-Oz dist/variants/wasm-benchmark-O3)
           fi
           node scripts/benchmark-wasm.mjs "$RUNNER_TEMP/benchmark.json" "${variants[@]}" \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Disassemble and validate the SIMD experiment modules
+        if: ${{ !cancelled() && steps.download.outcome == 'success' && needs.images.outputs.experiment == 'simd' }}
+        env:
+          SDK_IMAGE: ${{ needs.images.outputs.sdk }}
+        run: |
+          docker run --rm --volume "$PWD:/work:ro" --workdir /work "$SDK_IMAGE" \
+            bash scripts/inspect-wasm-simd.sh dist/variants/wasm-benchmark-* \
+            | tee "$RUNNER_TEMP/wasm-simd.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.download.outcome == 'success' }}
         with:
           name: wasm-${{ needs.images.outputs.experiment }}-measurements
           path: |
