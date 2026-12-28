@@ -1,0 +1,64 @@
+name: WASM size analysis
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/wasm-size.yml
+      - tools/size/**
+      - Dockerfile
+      - .dockerignore
+      - compile.sh
+      - ghostpdl
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - run: node --test tools/size/*.test.mjs
+
+      - name: Build and extract measurement inputs
+        shell: bash
+        run: |
+          evidence="$RUNNER_TEMP/wasm-size-evidence"
+          mkdir -p "$evidence"
+          # Keep the mkromfs evidence even when the parallel compiler is chatty.
+          docker buildx create --name size-analysis --driver docker-container \
+            --driver-opt env.BUILDKIT_STEP_LOG_MAX_SIZE=-1,env.BUILDKIT_STEP_LOG_MAX_SPEED=-1
+          trap 'docker buildx rm size-analysis' EXIT
+          docker buildx build --builder size-analysis --load --progress=plain \
+            --target build -t local-analysis . 2>&1 | tee "$evidence/build.log"
+          container=$(docker create local-analysis)
+          trap 'docker rm "$container"; docker buildx rm size-analysis' EXIT
+          docker cp "$container:/src/dist/gs.wasm" "$evidence/"
+          docker cp "$container:/src/ghostpdl/obj/gsromfs1.c" "$evidence/"
+
+      - name: Measure WASM and ROMFS
+        shell: bash
+        run: |
+          evidence="$RUNNER_TEMP/wasm-size-evidence"
+          report="$RUNNER_TEMP/wasm-size-report"
+          mkdir -p "$report"
+          node tools/size/report.mjs "$evidence/gs.wasm" "$evidence/gsromfs1.c" \
+            "$evidence/build.log" ghostpdl "$report/size.json" | tee "$report/size.md"
+          cat "$report/size.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wasm-size-report
+          path: ${{ runner.temp }}/wasm-size-report/
+          retention-days: 7
+          if-no-files-found: error
