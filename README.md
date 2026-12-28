@@ -76,7 +76,11 @@ To check a release without running it, open the matching [Git tag](https://githu
 | Patch | Increases for both upstream fixes and package changes. |
 | Suffix such as `-0` or `-1` | Identifies a prerelease on the `next` channel. |
 
-For example, a loader fix can advance the npm patch from `.2` to `.3` while GhostPDL stays at `.2`. Use `--version` to check the exact upstream version. The numbers alone don't guarantee compatibility. For reproducible installs, pin an exact package version and commit your lockfile.
+For example, a loader fix can advance the npm patch from `.2` to `.3` while GhostPDL stays at `.2`. Use `--version` to check the exact upstream version.
+
+Because this package follows GhostPDL's release numbering, minor and patch updates may not provide the backward compatibility expected under Semantic Versioning (SemVer). For example, an SDK update could raise the minimum supported browser version without a major version bump.
+
+If you need reproducible installs, pin the exact package version you tested and commit your lockfile.
 
 ## When will a new GhostPDL release be available?
 
