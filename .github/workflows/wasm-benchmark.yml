@@ -101,6 +101,12 @@ jobs:
           sed -e "s|^FROM [^ ]* AS autotools$|FROM $AUTOTOOLS_IMAGE AS autotools|" \
             -e "s|^FROM [^ ]* AS sdk$|FROM $SDK_IMAGE AS sdk|" \
             -e '/^FROM sdk AS build$/a ARG EM_OPT_FLAGS' Dockerfile > "$dockerfile"
+          if ! grep -Fxq "FROM $AUTOTOOLS_IMAGE AS autotools" "$dockerfile" ||
+            ! grep -Fxq "FROM $SDK_IMAGE AS sdk" "$dockerfile" ||
+            ! awk '/^FROM sdk AS build$/ { getline; injected = ($0 == "ARG EM_OPT_FLAGS") } END { exit !injected }' "$dockerfile"; then
+            echo 'Could not pin both benchmark images and inject EM_OPT_FLAGS into the build stage.' >&2
+            exit 1
+          fi
           build_args=()
           flags='-Os -g0 -flto -ffunction-sections -fdata-sections'
           case "$VARIANT" in
