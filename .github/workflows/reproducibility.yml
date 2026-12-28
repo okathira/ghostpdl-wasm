@@ -1,0 +1,75 @@
+name: Reproducibility
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/reproducibility.yml
+      - .dockerignore
+      - .gitattributes
+      - .gitmodules
+      - Dockerfile
+      - compile.sh
+      - ghostpdl
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Uncached build (${{ matrix.replica }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Build and hash the release files
+        run: |
+          output="$RUNNER_TEMP/repro-build"
+          docker build --no-cache --pull --progress=plain --output "type=local,dest=$output" .
+          (
+            cd "$output"
+            sha256sum gs.js gs.wasm
+          ) | tee "$RUNNER_TEMP/sha256sums.txt"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: repro-hashes-${{ matrix.replica }}
+          path: ${{ runner.temp }}/sha256sums.txt
+          if-no-files-found: error
+          retention-days: 3
+
+  compare:
+    name: Compare SHA-256 digests
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: repro-hashes-*
+
+      - name: Require matching loader and WebAssembly bytes
+        run: |
+          {
+            echo '### SHA-256 digests'
+            for replica in 1 2; do
+              echo "Build $replica"
+              echo '```text'
+              cat "repro-hashes-$replica/sha256sums.txt"
+              echo '```'
+            done
+            echo 'Scope: the same source and toolchain. Docker base image tags can change between builds.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          diff -u repro-hashes-1/sha256sums.txt repro-hashes-2/sha256sums.txt
