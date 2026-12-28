@@ -1,8 +1,8 @@
-# Developing ghostpdl-wasm
+# Development
 
 For installation and examples, see the [package README](README.md).
 
-## Build and test
+## Build and test locally
 
 Use Node.js 24, npm, Git and Docker with BuildKit and Linux containers.
 On Windows, check out the submodule with LF line endings.
@@ -20,9 +20,11 @@ builds only the Ghostscript target with the SDK pinned in the Dockerfile.
 It exports `dist/gs.js` and `dist/gs.wasm`. CI runs the build and tests on pull
 requests and release tags. Releases reuse the tested artifacts.
 
-The tests check TypeScript consumers, both JS entry points and the runtime
-version. They convert PostScript to PDF, rewrite that PDF, render it to PNG
-and check the dimensions and sample pixels.
+### Test coverage
+
+`npm test` checks TypeScript consumers, both JS entry points and the runtime
+version. It converts PostScript to PDF, rewrites the PDF, renders it to PNG
+and checks the dimensions and sample pixels.
 
 With Google Chrome installed, run `npm run test:chrome` after building.
 CI runs this on pull requests and release tags. It rewrites a sample PDF
@@ -30,12 +32,12 @@ and compares the first page pixel by pixel across the default loader
 and the `wasmBinary` option. Playwright Core uses the installed browser
 and serves the test files in memory.
 
+### Build settings
+
 For a native Linux build with the matching Emscripten SDK, Autoconf,
 Automake and Make available, run `npm run build` instead of the Docker build.
 To compare a second optimization pass, run `npm run optimize:docker` after
 building. This writes `dist/gs.binaryen.wasm` using the SDK's wasm-opt.
-
-### Build settings
 
 The [Dockerfile](Dockerfile) pins the Emscripten SDK. See
 [compile.sh](compile.sh) for the complete list of linker and configure
@@ -44,6 +46,8 @@ with the explicit list in the build script. Preserve `wasmBinary` and check
 the runtime targets in the README and `engines.node` in the package metadata.
 
 ## Dependency updates
+
+### GhostPDL
 
 Git stores a commit for the GhostPDL submodule. `ghostpdl.version` records
 the corresponding release number. To stage both for a specific newer
@@ -59,12 +63,12 @@ latest [stable distribution](https://github.com/ArtifexSoftware/ghostpdl-downloa
 and fetches the matching `ghostpdl-X.Y.Z` source tag. It rejects release
 candidates and downgrades.
 
-The **Update GhostPDL** workflow runs on Mondays or on manual dispatch from
-the default branch. It pushes a versioned branch and opens a PR. The
-organization and repository must allow GitHub Actions to create pull
-requests. If that step is blocked, use the comparison link in the job
-summary to open the PR. A maintainer may need to approve the CI run for
-a PR created by the workflow token.
+**Update GhostPDL** runs on Mondays or manually from `main`. It creates
+a branch for the new version and opens a PR. If GitHub Actions cannot
+create the PR, open it from the comparison link in the job summary.
+You may need to approve CI runs on PRs opened by the workflow.
+
+### Dependabot
 
 Dependabot checks npm, GitHub Actions and Docker weekly. A single npm
 patch update in one verified Dependabot commit that only modifies
@@ -76,9 +80,9 @@ stale PR. To hold an update, convert the PR to a draft or close it before
 `check` finishes.
 Merging to `main` does not create a tag or publish an npm release.
 
-## Publishing a release
+## Releases
 
-### One-time setup for maintainers
+### Set up npm Trusted Publishing
 
 Just before the first prerelease, configure a [trusted publisher](https://docs.npmjs.com/trusted-publishers/)
 for `@okathira/ghostpdl-wasm` on npm. Select **GitHub Actions**, owner

@@ -135,5 +135,5 @@ See [GhostPDL](https://github.com/ArtifexSoftware/ghostpdl) for the upstream sou
 
 ---
 
-For build, test and release instructions, see the
-[contributor guide](https://github.com/okathira/ghostpdl-wasm/blob/main/CONTRIBUTING.md).
+For builds, tests, dependency updates and releases, see
+[DEVELOPMENT.md](https://github.com/okathira/ghostpdl-wasm/blob/main/DEVELOPMENT.md).
