@@ -20,7 +20,7 @@ npm install @okathira/ghostpdl-wasm
 ```
 
 To try the GhostPDL 10.08.1 prerelease, install
-`@okathira/ghostpdl-wasm@10.8.1-0`. The npm version omits the leading
+`@okathira/ghostpdl-wasm@10.8.1-1`. The npm version omits the leading
 zero in the minor number. Check the [runtime targets](#runtime-notes)
 before upgrading from 1.x.
 
