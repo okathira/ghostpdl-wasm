@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { openChromePage } from "./chrome-helpers.mjs";
+import { runChromePdfWorkload } from "./chrome-pdf-workloads.mjs";
 import { letterAt300Dpi, pdfExamples } from "./pdf-raster.mjs";
 
 async function compareRenders(t, page, { name, dpi, dimensions, rewrite = false }) {
@@ -78,4 +79,8 @@ test("Chrome renders PDFs with either WASM loading mode", { timeout: 60_000 }, a
     await t.test(`renders the first page of ${name} at 300 dpi`, (t) =>
       compareRenders(t, page, { name, dpi: 300, dimensions: letterAt300Dpi }));
   }
+});
+
+test("substitutes, rewrites, redraws and extracts Japanese text in Chrome", { timeout: 60_000 }, async (t) => {
+  await runChromePdfWorkload(t);
 });
