@@ -53,11 +53,12 @@ const gs: GhostscriptModule = await loadGhostscript();
 
 ## Runtime notes
 
-- The build targets Chrome 93+, Firefox 92+, Safari 15.4+ and Node.js 18.3+.
-  CI tests Node.js and Chrome. Check your environment before upgrading
-  from the 1.x series.
-- The build supports PDF rewriting and file outputs such as PNG, JPEG
-  and TIFF. Run `gs.callMain(["-h"])` to list the available devices.
+- This build targets Chrome 93+, Firefox 92+, Safari 15.4+ and Node.js
+  18.3+. CI tests Node.js and Chrome. The 1.x packages used an older
+  toolchain. Check these targets before upgrading.
+- The package includes Ghostscript for PDF and PostScript. It omits the
+  separate PCL and XPS interpreters. File outputs include PDF, BMP, JPEG,
+  PNG, PostScript and TIFF. Run `gs.callMain(["-h"])` for the device list.
 - The default import and `@okathira/ghostpdl-wasm/gs.js` expose the same
   loader. It looks for `gs.wasm` alongside `gs.js`.
 - If your bundler moves the binary, serve the file exported as
@@ -85,10 +86,10 @@ node --input-type=module -e "import load from '@okathira/ghostpdl-wasm'; (await 
 
 To check a release without running it, open the matching
 [Git tag](https://github.com/okathira/ghostpdl-wasm/tags) (`v` followed
-by the npm version) and read `ghostpdl.version` at that tag. The
-`ghostpdl` submodule points to the exact source commit, including for
-older releases that lack the version file. The
-[version on main](https://github.com/okathira/ghostpdl-wasm/blob/main/ghostpdl.version)
+by the npm version) and read `ghostpdl.version` at that tag. For older
+tags without this file, run `--version` as shown above or match the
+`ghostpdl` submodule commit to an [upstream tag](https://github.com/ArtifexSoftware/ghostpdl/tags).
+The [version on main](https://github.com/okathira/ghostpdl-wasm/blob/main/ghostpdl.version)
 can be ahead of the published package.
 
 ## Versioning
@@ -96,8 +97,13 @@ can be ahead of the published package.
 | Part of the npm version | What it tells you |
 | --- | --- |
 | Major and minor | Follow the GhostPDL release line, with leading zeros removed. Older 0.x and 1.x packages used independent numbering. |
-| Patch | Increases for upstream fixes and package changes such as loader fixes or type corrections. It can differ from the upstream patch. |
+| Patch | Increases for both upstream fixes and package changes. |
 | Suffix such as `-0` or `-1` | Identifies a prerelease on the `next` channel. |
+
+For example, a loader fix can advance the npm patch from `.2` to `.3`
+while GhostPDL stays at `.2`. Use `--version` to check the exact upstream
+version. The numbers alone don't guarantee compatibility. For reproducible
+installs, pin an exact package version and commit your lockfile.
 
 ## When will a new GhostPDL release be available?
 
@@ -109,7 +115,8 @@ tests and stages the package for a maintainer to approve on npm.
 There is no fixed publication schedule.
 
 Follow the [update PRs](https://github.com/okathira/ghostpdl-wasm/pulls?q=is%3Apr+in%3Atitle+%22Update+GhostPDL%22)
-for progress.
+for progress. After a PR merges, check the [release workflow](https://github.com/okathira/ghostpdl-wasm/actions/workflows/release.yml)
+or run `npm view @okathira/ghostpdl-wasm dist-tags` to see what's available.
 If a weekly check missed a stable release, or a specific fix is blocking
 your project, [open an issue](https://github.com/okathira/ghostpdl-wasm/issues)
 with the upstream version and the impact on your project.
