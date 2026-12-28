@@ -45,15 +45,15 @@ if (cPath) {
   console.log(`
 ## Embedded ROMFS
 
-| Group | Files | zlib files | Source bytes | Logical bytes | Stored payload bytes | Inode bytes |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Group | Files | zlib files | Source bytes | Logical bytes | Stored payload bytes | Inode bytes | WASM data bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 ${romfs.categories.map((group) => row(group.name, group.files, group.compressed, bytes(group.sourceBytes),
-    bytes(group.logicalBytes), bytes(group.storedBytes), bytes(group.structureBytes))).join('\n')}
+    bytes(group.logicalBytes), bytes(group.storedBytes), bytes(group.structureBytes), bytes(group.wasmBytes))).join('\n')}
 
 - Stored payload total: **${bytes(romfs.storedBytes)} bytes**.
 - Inode headers and padding: **${bytes(romfs.structureBytes - romfs.storedBytes)} bytes**.
 - Inode total confirmed by mkromfs log: **${bytes(romfs.structureBytes)} bytes**. The generated C also declares ${bytes(romfs.trailingWordsBytes)} bytes of inode terminators and a ${bytes(romfs.pointerTableBytes)}-byte wasm32 pointer table.
-- Byte-for-byte matches in the WASM data section cover **${romfs.matchedFiles} of ${romfs.files.length} inodes** and **${bytes(romfs.matchedStructureBytes)} bytes**. The data section has **${bytes(romfs.dataRemainderBytes)} bytes** outside these matches.
+- Byte-for-byte matches in reconstructed WASM initial memory cover **${romfs.matchedFiles} of ${romfs.files.length} inodes** and **${bytes(romfs.matchedStructureBytes)} bytes**. Of these, **${bytes(romfs.matchedWasmBytes)} bytes** are physically encoded in the data section's segments. The data section has **${bytes(romfs.dataRemainderBytes)} bytes** outside these matches.
 
 ### Largest stored files
 

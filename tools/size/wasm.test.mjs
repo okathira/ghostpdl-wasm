@@ -1,6 +1,6 @@
 import { deepEqual, equal, throws } from 'node:assert/strict';
 import { test } from 'node:test';
-import { measureWasm, readSections } from './wasm.mjs';
+import { measureWasm, readDataImage, readSections } from './wasm.mjs';
 
 const header = Buffer.from('0061736d01000000', 'hex');
 
@@ -30,4 +30,19 @@ test('rejects incorrect headers, invalid lengths and truncated payloads', () => 
     throws(() => readSections(Buffer.concat([header, Buffer.from(tail)])), /u32 LEB128/);
   }
   throws(() => readSections(Buffer.concat([header, Buffer.from([0, 2, 0])])), /Truncated section/);
+});
+
+test('reconstructs default-build active data segments across zero-filled gaps', () => {
+  const data = Buffer.from([
+    2, // segment count
+    0, 0x41, 1, 0x0b, 2, 0xaa, 0xbb,
+    0, 0x41, 5, 0x0b, 1, 0xcc,
+  ]);
+  const { image, segments } = readDataImage(data);
+  deepEqual(image, Buffer.from([0, 0xaa, 0xbb, 0, 0, 0xcc]));
+  deepEqual(segments, [
+    { start: 1, end: 3, payloadOffset: 6 },
+    { start: 5, end: 6, payloadOffset: 13 },
+  ]);
+  throws(() => readDataImage(data.subarray(0, -1)), /data segments/);
 });
