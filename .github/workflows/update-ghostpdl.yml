@@ -13,13 +13,19 @@ concurrency: update-ghostpdl
 
 jobs:
   update:
-    if: github.ref_name == github.event.repository.default_branch
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
 
       - name: Resolve the latest stable release
         run: bash scripts/update-ghostpdl.sh
@@ -30,6 +36,7 @@ jobs:
             exit 0
           fi
           version=$(cat ghostpdl.version)
+          package_version=$(node -p "require('./package.json').version")
           branch="deps/ghostpdl-$version"
           title="Update GhostPDL to $version"
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$GITHUB_REF_NAME...$branch?expand=1"
@@ -40,12 +47,27 @@ jobs:
             echo "Already proposed in $existing" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          if [[ -z "$(git ls-remote --heads origin "refs/heads/$branch")" ]]; then
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git commit -m "$title"
-            git push origin "HEAD:refs/heads/$branch"
+          api="repos/$GITHUB_REPOSITORY/git"
+          expected=$(git write-tree)
+          if [[ -n "$(git ls-remote --heads origin "refs/heads/$branch")" ]]; then
+            # Recover a failed PR creation only if the proposal still matches.
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$branch" --jq .commit.tree.sha)" = "$expected"
+          else
+            # Let GitHub sign the bot commit for main's signed-commit rule.
+            tree=$(jq -n --arg base "$(git rev-parse 'HEAD^{tree}')" --arg source "$(git rev-parse :ghostpdl)" \
+              --rawfile upstream ghostpdl.version --rawfile pkg package.json --rawfile lock package-lock.json '
+              {base_tree: $base, tree: [
+                {path:"ghostpdl", mode:"160000", type:"commit", sha:$source},
+                {path:"ghostpdl.version", mode:"100644", type:"blob", content:$upstream},
+                {path:"package.json", mode:"100644", type:"blob", content:$pkg},
+                {path:"package-lock.json", mode:"100644", type:"blob", content:$lock}
+              ]}' | gh api "$api/trees" --input - --jq .sha)
+            test "$tree" = "$expected"
+            commit=$(gh api "$api/commits" -f message="$title" -f tree="$tree" -f "parents[]=$GITHUB_SHA" \
+              --jq 'select(.verification.verified) | .sha')
+            test -n "$commit"
+            gh api "$api/refs" -f ref="refs/heads/$branch" -f sha="$commit" --silent
           fi
           echo "[Review GhostPDL $version]($url)" >> "$GITHUB_STEP_SUMMARY"
           gh pr create --base "$GITHUB_REF_NAME" --head "$branch" --title "$title" \
-            --body "Update the submodule and expected runtime version to [ghostpdl-$version](https://github.com/ArtifexSoftware/ghostpdl/tree/ghostpdl-$version)."
+            --body "Update the submodule and expected runtime version to [ghostpdl-$version](https://github.com/ArtifexSoftware/ghostpdl/tree/ghostpdl-$version). Prepare npm $package_version."
