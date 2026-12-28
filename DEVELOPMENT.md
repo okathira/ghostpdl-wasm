@@ -46,7 +46,7 @@ The npm major and minor follow the upstream release line. On a new line, start w
 
 ### Dependabot
 
-Dependabot checks npm, GitHub Actions and Docker weekly. A single npm patch update in one verified Dependabot commit that only modifies `package.json` or `package-lock.json` is eligible for automatic merging. After `check` succeeds, the workflow verifies the signed update metadata and merges only that exact commit under the branch protection rules. Other updates need manual review. Use `@dependabot rebase` to refresh a stale PR. To hold an update, convert the PR to a draft or close it before `check` finishes. Merging to `main` does not create a tag or publish an npm release.
+Dependabot checks npm, GitHub Actions and Docker weekly. A single npm patch update in one verified Dependabot commit that only modifies `package.json` or `package-lock.json` is eligible for automatic merging. After `check` succeeds, the workflow verifies the signed update metadata and merges only that exact commit under the branch protection rules. Other updates need manual review. Use `@dependabot rebase` to refresh a stale PR. To hold an update, convert the PR to a draft or close it before `check` finishes. Merging a Dependabot PR does not create a tag or publish an npm release.
 
 ## Releases
 
@@ -58,9 +58,17 @@ The first publish must succeed within **two days of registration**. If the confi
 
 Only the stage job requests a GitHub OIDC token. It runs on a GitHub-hosted runner with Node.js 26 and npm 11.15.0 or newer. The workflow does not use `NPM_TOKEN`. Verify the first prerelease and its provenance on npm before revoking the old token and removing its GitHub secret. Once all publishers use OIDC, require 2FA and disallow token publishing in the package settings. A dry run cannot verify the OIDC exchange.
 
-### Release tags
+### Automatic tags for GhostPDL updates
+
+Review the proposed npm version and the **Tag GhostPDL updates** check. Merge the in-repository `deps/ghostpdl-<upstream version>` PR into `main`. CI compares the merge against its first parent. It requires exactly the upstream gitlink, version file and calculated npm manifest changes, and checks the gitlink against the Artifex tag. Keep unrelated changes separate.
+
+While the merge is still the tip of `main`, CI creates a lightweight `v<package version>` tag on that commit. It dispatches `release.yml` on the tag because pushes from the workflow token do not start another workflow. No existing tag is moved. If the tag step fails, inspect the commit, tag, existing release runs and npm before retrying. If the correct tag exists but dispatch failed and no release started, run `gh workflow run release.yml --ref "v${VERSION:?Set VERSION to the npm version}"`. If `main` advanced before tagging, review the merge and any newer releases before considering a manual tag.
+
+### Manual tags for promotions and package-only releases
 
 Choose the npm version using the [versioning policy](README.md#versioning). Update the npm package version and lockfile together. Merge the change into `main`, then tag that commit. Push a tag matching `v` plus the exact version in `package.json`. For example, `1.2.0` requires `v1.2.0` and targets `latest`. A version such as `1.2.0-rc.1` requires `v1.2.0-rc.1` and targets `next` as a prerelease.
+
+### Approve and verify either kind of release
 
 The workflow validates the tag, runs the Node and Chrome checks and submits the tested tarball with `npm stage publish`. The dist-tag is set at staging time. Review the package, version, channel and provenance in **Staged Packages** on npm. [Approve with 2FA](https://docs.npmjs.com/staged-publishing/) to publish. Reject any unexpected submission.
 

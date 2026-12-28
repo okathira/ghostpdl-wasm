@@ -94,7 +94,7 @@ If you need reproducible installs, pin the exact package version you tested and 
 
 ## When will a new GhostPDL release be available?
 
-You usually don't need to request an update. Every Monday, [Update GhostPDL](https://github.com/okathira/ghostpdl-wasm/actions/workflows/update-ghostpdl.yml) checks for a new stable upstream release and opens a pull request when needed. A maintainer reviews the update and tags a release. CI builds, tests and stages the package for a maintainer to approve on npm. There is no fixed publication schedule.
+You usually don't need to request an update. Every Monday, [Update GhostPDL](https://github.com/okathira/ghostpdl-wasm/actions/workflows/update-ghostpdl.yml) checks for a new stable upstream release and opens a pull request when needed. A maintainer reviews and merges the update. For a verified GhostPDL update, CI creates the release tag, builds and tests the package, then stages it for a maintainer to approve on npm. There is no fixed publication schedule.
 
 Follow the [update PRs](https://github.com/okathira/ghostpdl-wasm/pulls?q=is%3Apr+in%3Atitle+%22Update+GhostPDL%22) for progress. After a PR merges, check the [release workflow](https://github.com/okathira/ghostpdl-wasm/actions/workflows/release.yml) or run `npm view @okathira/ghostpdl-wasm dist-tags` to see what's available.
 
