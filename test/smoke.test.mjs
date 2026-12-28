@@ -4,6 +4,7 @@ import test from "node:test";
 import { PNG } from "pngjs";
 import loadGhostscript from "@okathira/ghostpdl-wasm";
 import loadDirect from "@okathira/ghostpdl-wasm/gs.js";
+import { countPixels, letterAt300Dpi, pdfExamples } from "./pdf-raster.mjs";
 
 test("the package loads the pinned Ghostscript version", async () => {
   assert.equal(loadGhostscript, loadDirect);
@@ -23,11 +24,11 @@ test("wasmBinary loads without a sibling WASM file", async () => {
   assert.equal(gs.callMain(["--version"]), 0);
 });
 
-async function convert(input, data, device, output) {
+async function convert(input, data, device, output, options = ["-r72"]) {
   const gs = await loadGhostscript();
   gs.FS.writeFile(input, data);
   const status = gs.callMain([
-    "-q", "-dBATCH", "-dNOPAUSE", "-r72",
+    "-q", "-dBATCH", "-dNOPAUSE", ...options,
     `-sDEVICE=${device}`, `-sOutputFile=${output}`, input,
   ]);
   assert.equal(status, 0);
@@ -57,3 +58,15 @@ showpage
   assert.deepEqual(pixel(10, 26), [0, 0, 0, 255]);
   assert.deepEqual(pixel(10, 10), [255, 255, 255, 255]);
 });
+
+for (const { name, color } of pdfExamples) {
+  test(`renders the first page of ${name} at 300 dpi`, async () => {
+    const source = await readFile(new URL(`../ghostpdl/examples/${name}`, import.meta.url));
+    const png = await convert(name, source, "png16m", "page.png", ["-dFirstPage=1", "-dLastPage=1", "-r300"]);
+    const { width, height, data } = PNG.sync.read(png);
+    assert.deepEqual([width, height], letterAt300Dpi);
+    const { dark, light, chromatic } = countPixels(data);
+    assert.ok(dark > 1000 && light > 1000, "expected dark marks and a light background");
+    if (color) assert.ok(chromatic > 1000, "expected chromatic content");
+  });
+}
