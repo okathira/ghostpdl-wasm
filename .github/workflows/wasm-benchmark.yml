@@ -1,0 +1,104 @@
+name: WASM optimization benchmark
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/wasm-benchmark.yml
+      - scripts/benchmark-wasm.mjs
+      - scripts/benchmark-wasm-trial.mjs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test -${{ matrix.level }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        level: [Os, Oz, O3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Build with the same images as PR #35
+        env:
+          OPT_LEVEL: ${{ matrix.level }}
+        run: |
+          # Keep the experiment out of the default Docker build and release jobs.
+          dockerfile="$RUNNER_TEMP/Benchmark.Dockerfile"
+          sed -e 's|buildpack-deps:bookworm AS|buildpack-deps:bookworm@sha256:7b33840603e93b1a5ce7bcca1ea536e8bfcc2c2916f176a361641678fb125e4a AS|' \
+            -e 's|emscripten/emsdk:7.0.5 AS|emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1 AS|' \
+            -e '/^FROM sdk AS build$/a ARG EM_OPT_FLAGS' Dockerfile > "$dockerfile"
+          build_args=()
+          if [[ "$OPT_LEVEL" != Os ]]; then
+            build_args+=(--build-arg "EM_OPT_FLAGS=-$OPT_LEVEL -g0 -flto -ffunction-sections -fdata-sections")
+          fi
+          docker build --no-cache --progress=plain --file "$dockerfile" \
+            "${build_args[@]}" --target artifacts --output type=local,dest=dist .
+
+      - name: Verify the default build against PR #35
+        if: matrix.level == 'Os'
+        working-directory: dist
+        run: |
+          printf '%s\n' \
+            '07998a1a3ba320b0c9d731e0f4ff1064242cd912e12bc6c499a131a3660a3eec  gs.js' \
+            '6e381dec6860bbf9149e57b95df1b6e8219a9e61ed91dc12e2a79443ac6624  gs.wasm' \
+            | sha256sum --check
+
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run test:chrome
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wasm-benchmark-${{ matrix.level }}
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            dist/gs.js
+            dist/gs.wasm
+
+  benchmark:
+    name: Compare pixels, sizes and timings
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - run: npm ci --ignore-scripts
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wasm-benchmark-*
+          path: dist/variants
+
+      - name: Measure all variants on this runner
+        run: |
+          node scripts/benchmark-wasm.mjs "$RUNNER_TEMP/benchmark.json" \
+            dist/variants/wasm-benchmark-Os dist/variants/wasm-benchmark-Oz dist/variants/wasm-benchmark-O3 \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wasm-optimization-measurements
+          path: ${{ runner.temp }}/benchmark.json
+          if-no-files-found: error
+          retention-days: 3
