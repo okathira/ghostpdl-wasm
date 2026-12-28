@@ -36,8 +36,10 @@ jobs:
     needs: validate
     uses: ./.github/workflows/check.yml
 
-  publish:
+  stage:
     needs: [validate, check]
+    outputs:
+      integrity: ${{ steps.pack.outputs.integrity }}
     permissions:
       contents: read
       id-token: write
@@ -54,25 +56,59 @@ jobs:
           name: wasm-build
           path: dist
 
-      - name: Setup Node.js for npm publish
+      - name: Set up npm for staged publishing
         uses: actions/setup-node@v7
         with:
-          node-version: "^24.11.0"
+          node-version: "26"
           registry-url: "https://registry.npmjs.org"
           package-manager-cache: false
 
-      - name: Publish to npm with GitHub OIDC
+      - name: Pack the tested files once
+        id: pack
+        run: |
+          npm pack --ignore-scripts --json > "$RUNNER_TEMP/pack.json"
+          jq -er '.[0] | "integrity=\(.integrity)\nfilename=\(.filename)"' \
+            "$RUNNER_TEMP/pack.json" >> "$GITHUB_OUTPUT"
+
+      - name: Stage on npm for maintainer approval
         env:
           PRERELEASE: ${{ needs.validate.outputs.prerelease }}
+          TARBALL: ${{ steps.pack.outputs.filename }}
+          INTEGRITY: ${{ steps.pack.outputs.integrity }}
         run: |
           case "$PRERELEASE" in
-            true) npm run deploy:next ;;
-            false) npm run deploy ;;
+            true) channel=next ;;
+            false) channel=latest ;;
             *) echo "::error::Unknown release channel"; exit 1 ;;
           esac
+          test -s "$TARBALL"
+          test "$INTEGRITY" = "sha512-$(openssl dgst -sha512 -binary "$TARBALL" | openssl base64 -A)"
+          npm stage publish "./$TARBALL" --access public --tag "$channel" --provenance --ignore-scripts
+          {
+            echo "### Awaiting npm approval for $GITHUB_REF_NAME ($channel)"
+            echo "Review the [staged package](https://www.npmjs.com/package/@okathira/ghostpdl-wasm) and approve with 2FA."
+            echo "Integrity: $INTEGRITY"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    needs: stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - name: Wait for the approved tarball on the public registry
+        env:
+          EXPECTED_INTEGRITY: ${{ needs.stage.outputs.integrity }}
+        run: node scripts/verify-publication.mjs
 
   release:
-    needs: [validate, publish]
+    needs: [validate, verify]
     permissions:
       contents: write
     runs-on: ubuntu-latest

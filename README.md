@@ -184,14 +184,15 @@ Merging to `main` does not create a tag or publish an npm release.
 Just before the first prerelease, configure a [trusted publisher](https://docs.npmjs.com/trusted-publishers/)
 for `@okathira/ghostpdl-wasm` on npm. Select **GitHub Actions**, owner
 `okathira`, repository `ghostpdl-wasm` and workflow filename `release.yml`.
-Leave the environment blank and allow direct publishing with `npm publish`.
-No separate dist-tag management permission is needed.
+Leave the environment blank. Keep **Allow npm publish** and **Allow npm
+dist-tag** unchecked. This permits staging and requires maintainer approval
+before a version becomes public.
 
 The first publish must succeed within **two days of registration**.
 If the configuration expires, delete it on npm and register it again.
 
-Only the publish job requests a GitHub OIDC token. It runs on a GitHub-hosted
-runner with Node.js 24 and npm 11.5.1 or newer. The workflow does not use
+Only the stage job requests a GitHub OIDC token. It runs on a GitHub-hosted
+runner with Node.js 26 and npm 11.15.0 or newer. The workflow does not use
 `NPM_TOKEN`. Verify the first prerelease and its provenance on npm before
 revoking the old token and removing its GitHub secret. Once all publishers
 use OIDC, require 2FA and disallow token publishing in the package settings.
@@ -202,22 +203,23 @@ A dry run cannot verify the OIDC exchange.
 Update the npm package version and lockfile together. Merge the change
 into `main`, then tag that commit. Push a tag matching
 `v` plus the exact version in `package.json`. For example, `1.2.0` requires
-`v1.2.0` and publishes to `latest`. A version such as `1.2.0-rc.1` requires
-`v1.2.0-rc.1` and publishes to `next` as a prerelease.
+`v1.2.0` and targets `latest`. A version such as `1.2.0-rc.1` requires
+`v1.2.0-rc.1` and targets `next` as a prerelease.
 
-The workflow checks the tag before building, publishes the tested package
-to npm, then creates the GitHub Release with the same artifacts. If only
-the GitHub Release fails, use **Re-run failed jobs** while the artifacts
-are still available. Re-running every job would try to publish the same
-npm version twice.
+The workflow validates the tag, runs the Node and Chrome checks and
+submits the tested tarball with `npm stage publish`. The dist-tag is set
+at staging time. Review the package, version, channel and provenance in
+**Staged Packages** on npm. [Approve with 2FA](https://docs.npmjs.com/staged-publishing/)
+to publish. Reject any unexpected submission.
 
-If npm may have accepted the package before the publish job failed,
-check the public registry before retrying. Replace the example version
-in `npm view @okathira/ghostpdl-wasm@1.2.0 dist.integrity gitHead --registry=https://registry.npmjs.org/`.
-If the version exists, verify its provenance against the tag commit and compare
-the package contents with the tested artifacts. Only after they match,
-create the GitHub Release manually from that tag and upload the original
-`wasm-build` files. Mark prereleases accordingly. Stop on any mismatch.
+For 30 minutes, the read-only verification job checks the public registry
+for the exact tarball integrity and expected dist-tag. GitHub Release
+creation requires a match. If approval takes longer, approve on npm first,
+then use **Re-run failed jobs** while the build artifacts are available.
+This also works if only GitHub Release creation failed. Avoid rerunning
+the entire workflow, which would try to stage the same version again.
+If staging itself fails, check both Staged Packages and the public registry
+before retrying. Stop on any integrity mismatch.
 
 ## License
 
