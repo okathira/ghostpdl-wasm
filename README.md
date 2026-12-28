@@ -110,8 +110,9 @@ installs, pin an exact package version and commit your lockfile.
 You usually don't need to request an update. Every Monday,
 [Update GhostPDL](https://github.com/okathira/ghostpdl-wasm/actions/workflows/update-ghostpdl.yml)
 checks for a new stable upstream release and opens a pull request when
-needed. A maintainer reviews the update and tags a release. CI builds,
-tests and stages the package for a maintainer to approve on npm.
+needed. A maintainer reviews and merges the update. For a verified
+GhostPDL update, CI creates the release tag, builds and tests the package,
+then stages it for a maintainer to approve on npm.
 There is no fixed publication schedule.
 
 Follow the [update PRs](https://github.com/okathira/ghostpdl-wasm/pulls?q=is%3Apr+in%3Atitle+%22Update+GhostPDL%22)
