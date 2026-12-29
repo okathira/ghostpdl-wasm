@@ -58,15 +58,46 @@ The first publish must succeed within **two days of registration**. If the confi
 
 Only the stage job requests a GitHub OIDC token. It runs on a GitHub-hosted runner with Node.js 26 and npm 11.15.0 or newer. The workflow does not use `NPM_TOKEN`. Verify the first prerelease and its provenance on npm before revoking the old token and removing its GitHub secret. Once all publishers use OIDC, require 2FA and disallow token publishing in the package settings. A dry run cannot verify the OIDC exchange.
 
-### Automatic tags for GhostPDL updates
+### Choose the release PR
 
-Review the proposed npm version and the **Tag GhostPDL updates** check. Merge the in-repository `deps/ghostpdl-<upstream version>` PR into `main`. CI compares the merge against its first parent. It requires exactly the upstream gitlink, version file and calculated npm manifest changes, and checks the gitlink against the Artifex tag. Keep unrelated changes separate.
+For **GhostPDL updates**, review the proposed npm version on the generated `deps/ghostpdl-<upstream version>` branch. CI checks the submodule against the Artifex tag and requires exactly the submodule, upstream version file and calculated npm manifest changes.
 
-While the merge is still the tip of `main`, CI creates a lightweight `v<package version>` tag on that commit. It dispatches `release.yml` on the tag because pushes from the workflow token do not start another workflow. No existing tag is moved. If the tag step fails, inspect the commit, tag, existing release runs and npm before retrying. If the correct tag exists but dispatch failed and no release started, run `gh workflow run release.yml --ref "v${VERSION:?Set VERSION to the npm version}"`. If `main` advanced before tagging, review the merge and any newer releases before considering a manual tag.
+For **package changes or promotions**, merge any code changes first. Start from an up-to-date, clean `main` and open a separate `release/<new npm version>` PR. Leave the leading `v` off the branch name. Only change `package.json` and `package-lock.json`. The package version and both root lockfile versions must agree with the branch. The major and minor must still match GhostPDL.
 
-### Manual tags for promotions and package-only releases
+Choose one [npm version](https://docs.npmjs.com/cli/v11/commands/npm-version/) increment. These examples use a hypothetical release line.
 
-Choose the npm version using the [versioning policy](README.md#versioning). Update the npm package version and lockfile together. Merge the change into `main`, then tag that commit. Push a tag matching `v` plus the exact version in `package.json`. For example, `1.2.0` requires `v1.2.0` and targets `latest`. A version such as `1.2.0-rc.1` requires `v1.2.0-rc.1` and targets `next` as a prerelease.
+| Goal | Current | Increment | Release branch | npm channel |
+| --- | --- | --- | --- | --- |
+| Ship a patch | 1.2.3 | `patch` | `release/1.2.4` | `latest` |
+| Test the next patch | 1.2.3 | `prepatch` | `release/1.2.4-0` | `next` |
+| Test another candidate | 1.2.4-0 | `prerelease` | `release/1.2.4-1` | `next` |
+| Promote the candidate | 1.2.4-1 | `patch` | `release/1.2.4` | `latest` |
+
+Use `--no-git-tag-version` to prevent npm from committing and tagging before review. For example, to prepare the first candidate from `1.2.3` in Bash:
+
+```sh
+git switch main
+git pull --ff-only
+git switch -c release/1.2.4-0
+npm version prepatch --no-git-tag-version --ignore-scripts
+git diff -- package.json package-lock.json
+git add package.json package-lock.json
+git commit -S -m "Prepare 1.2.4-0 for npm next"
+git push -u origin HEAD
+gh pr create --base main --fill
+```
+
+On a stable version, `prerelease` also starts the next patch at `-0`. On a candidate, `prepatch` advances to the next patch's `-0` and `prerelease` increments the current numeric suffix. Automatic package tags accept only these single-step transitions and `patch`. Keep unrelated changes and dependency updates in separate PRs.
+
+### Automatic tagging and recovery
+
+For either kind of PR, check **Tag releases → verify** and the required build before merging into `main`. Use a merge commit for multi-commit PRs so the first parent represents the entire pre-release state. CI repeats the checks on the merged commit. Forks and other branch names do not trigger tagging.
+
+While the merge is still the tip of `main`, CI creates a lightweight `v<package version>` tag on it and dispatches `release.yml` on that tag. The tag itself is unsigned. The signed-commit requirement and npm approval still apply. No existing tag is moved. Do not push a second tag or dispatch a second release.
+
+If tagging fails, inspect the merge, existing tags, release runs and npm first. If the correct tag exists but dispatch failed and no release started, run `gh workflow run release.yml --ref "v${VERSION:?Set VERSION to the npm version}"`. If `main` advanced before tagging, review the intended commit and any newer releases before proceeding.
+
+For an explicitly signed tag or a named prerelease such as `1.2.4-rc.1`, prepare the version on a branch outside both automatic prefixes. After merging, confirm that the exact commit on `main` contains the intended version and that its tag is unused. Run `git tag -s "v$VERSION" "$MERGE_SHA" -m "Release $VERSION"` and `git push origin "refs/tags/v$VERSION"` with those values. The tag push starts the same staged workflow.
 
 ### Approve and verify either kind of release
 
