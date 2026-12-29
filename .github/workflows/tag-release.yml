@@ -1,4 +1,4 @@
-name: Tag GhostPDL updates
+name: Tag releases
 
 on:
   pull_request:
@@ -11,7 +11,7 @@ jobs:
   verify:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      startsWith(github.head_ref, 'deps/ghostpdl-') &&
+      (startsWith(github.head_ref, 'deps/ghostpdl-') || startsWith(github.head_ref, 'release/')) &&
       (github.event.action != 'closed' || github.event.pull_request.merged)
     runs-on: ubuntu-24.04
     permissions:
@@ -29,9 +29,18 @@ jobs:
         with:
           node-version: "24"
           package-manager-cache: false
-      - name: Verify the update against its first parent and the upstream tag
+      - name: Verify the release using the planner from the pre-merge main
         id: plan
-        run: node scripts/ghostpdl-tag.mjs >> "$GITHUB_OUTPUT"
+        env:
+          PR_COMMITS: ${{ github.event.pull_request.commits }}
+        run: |
+          # A multi-commit rebase would compare only the last commit with its parent.
+          if ! git rev-parse --verify --quiet HEAD^2 >/dev/null && [[ "$PR_COMMITS" != 1 ]]; then
+            echo "::error::Use a merge commit for a release PR with multiple commits."
+            exit 1
+          fi
+          git archive HEAD^1 scripts/plan-tag.mjs scripts/ghostpdl-version.mjs | tar -x -C "$RUNNER_TEMP"
+          node "$RUNNER_TEMP/scripts/plan-tag.mjs" >> "$GITHUB_OUTPUT"
 
   tag:
     needs: verify
@@ -47,7 +56,7 @@ jobs:
           TAG: ${{ needs.verify.outputs.tag }}
           SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-0)?$ ]]
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+)?$ ]]
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$SHA"
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" --silent
           # A tag created with GITHUB_TOKEN does not trigger a push workflow.

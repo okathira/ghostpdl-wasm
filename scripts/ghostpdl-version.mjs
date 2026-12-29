@@ -22,17 +22,23 @@ export function nextPackageVersion(current, target, version) {
   return `${nextMajor}.${nextMinor}.${npmPatch}${match[3] ? "-0" : ""}`;
 }
 
-// Use the same transformation to prepare the PR and to check the merged files.
-export function updatedManifests(read, target) {
+// Only the package and the two root lockfile versions should change.
+export function versionedManifests(read, chooseVersion) {
   const pkg = JSON.parse(read("package.json"));
   const lock = JSON.parse(read("package-lock.json"));
   const root = lock.packages[""];
   if (pkg.version !== lock.version || pkg.version !== root.version) {
     throw new Error("Package and lockfile versions disagree");
   }
-  const version = nextPackageVersion(read("ghostpdl.version").trim(), target, pkg.version);
+  const version = chooseVersion(pkg.version);
   pkg.version = lock.version = root.version = version;
   return { "package.json": pkg, "package-lock.json": lock };
+}
+
+// Use the same transformation to prepare the PR and to check the merged files.
+export function updatedManifests(read, target) {
+  return versionedManifests(read, current =>
+    nextPackageVersion(read("ghostpdl.version").trim(), target, current));
 }
 
 if (import.meta.main) {
